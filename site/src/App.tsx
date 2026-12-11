@@ -15,6 +15,9 @@ import QuartileRanking from './sections/QuartileRanking'
 import Watchlist       from './sections/Watchlist'
 import RiskReturns     from './sections/RiskReturns'
 import WhitelistScreener from './sections/WhitelistScreener'
+import WhitelistFunds from './sections/WhitelistFunds'
+import WhitelistArmstrong from './sections/WhitelistArmstrong'
+import MarketingMaterials from './sections/MarketingMaterials'
 import Blacklist       from './sections/Blacklist'
 import AutoMailing     from './sections/AutoMailing'
 import PointToPoint    from './sections/PointToPoint'
@@ -199,6 +202,22 @@ export default function App() {
           <>
             <MarketPulseBar />
             <WhitelistScreener />
+          </>
+        )}
+
+        {activeTab === 'whitelist-funds' && (
+          <>
+            <MarketPulseBar />
+            <WhitelistFunds />
+          </>
+        )}
+
+        {activeTab === 'marketing' && <MarketingMaterials />}
+
+        {activeTab === 'whitelist-armstrong' && (
+          <>
+            <MarketPulseBar />
+            <WhitelistArmstrong />
           </>
         )}
 

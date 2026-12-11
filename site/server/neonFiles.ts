@@ -12,11 +12,13 @@
 //
 //   /data/<path>            -> bucket "MF Data"
 //   /live/indices/<slug>    -> bucket "Indicies Data"   (spelled as created)
+//   /team/<path>            -> bucket "Team Data"       (Whitelist login only)
 import { neon } from '@neondatabase/serverless'
 
 // Longest prefix first, so /live/indices/ can never be read as something else.
 const ROUTES: Array<[prefix: string, bucket: string]> = [
   ['/live/indices/', 'Indicies Data'],
+  ['/team/', 'Team Data'],
   ['/data/', 'MF Data'],
 ]
 

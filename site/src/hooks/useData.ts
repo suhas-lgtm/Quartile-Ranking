@@ -230,3 +230,68 @@ export function useScreener(slug: string) {
   return useJson<import('../types').ScreenerData>(
     () => categoryPath(slug, 'screener.json'), slug ? `screener:${slug}` : '')
 }
+
+/** Whitelist Screener files for several categories at once (Whitelist Funds tab). Nothing is
+ *  fetched while `slugs` is empty, so the caller can wait for the login. */
+export function useScreeners(slugs: string[]) {
+  type D = import('../types').ScreenerData
+  const [data, setData] = useState<{ slug: string; d: D }[] | null>(null)
+  const [loading, setLoading] = useState(false)
+  const key = slugs.join(',')
+  useEffect(() => {
+    if (!key) { setData(null); return }
+    let cancelled = false
+    setLoading(true)
+    Promise.all(slugs.map(slug => categoryPath(slug, 'screener.json')
+      .then(p => fetch(`${dataBase()}/${p}`))
+      .then(r => (r.ok ? r.json() as Promise<D> : null))
+      .then(d => (d ? { slug, d } : null))
+      .catch(() => null)))
+      .then(files => {
+        if (cancelled) return
+        setData(files.filter((x): x is { slug: string; d: D } => !!x))
+        setLoading(false)
+      })
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+  return { data, loading }
+}
+
+/** The team's trail brokerage rate (% a year) per fund code, from the Team Data bucket
+ *  (scripts/brokerage.py). Served only after the Whitelist login; null until then. */
+export interface Brokerage { updated: string; rates: Record<string, { rate: number; sheet_name: string }> }
+export function useBrokerage(enabled: boolean) {
+  const [data, setData] = useState<Brokerage | null>(null)
+  useEffect(() => {
+    if (!enabled) return
+    let cancelled = false
+    fetch('/team/brokerage.json', { cache: 'no-store' })
+      .then(r => (r.ok ? r.json() as Promise<Brokerage> : null))
+      .then(d => { if (!cancelled) setData(d) })
+      .catch(() => undefined)
+    return () => { cancelled = true }
+  }, [enabled])
+  return data
+}
+
+/** Risk & Returns files for several categories, each kept with its own benchmark and average
+ *  (Marketing Materials). Nothing is fetched while `slugs` is empty. */
+export function useRiskFiles(slugs: string[]) {
+  type D = import('../types').RiskData
+  const [data, setData] = useState<{ slug: string; d: D }[] | null>(null)
+  const key = slugs.join(',')
+  useEffect(() => {
+    if (!key) { setData(null); return }
+    let cancelled = false
+    Promise.all(slugs.map(slug => categoryPath(slug, 'risk.json')
+      .then(p => fetch(`${dataBase()}/${p}`))
+      .then(r => (r.ok ? r.json() as Promise<D> : null))
+      .then(d => (d ? { slug, d } : null))
+      .catch(() => null)))
+      .then(files => { if (!cancelled) setData(files.filter((x): x is { slug: string; d: D } => !!x)) })
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+  return data
+}

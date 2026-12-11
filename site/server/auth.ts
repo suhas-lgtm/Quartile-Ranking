@@ -15,9 +15,12 @@ import { createHash, createHmac, timingSafeEqual } from 'crypto'
 export const SESSION_COOKIE = 'wl_session'
 const SESSION_DAYS = 30
 
-/** Data paths (inside the MF Data bucket) that need a session. */
-export function isProtected(path: string): boolean {
-  return path.endsWith('/screener.json') || path === 'whitelist.json'
+/** Data files that need a session: the screener files, and everything in the Team Data
+ *  bucket (the team's own figures, such as brokerage rates, never public). */
+export function isProtected(path: string, bucket = 'MF Data'): boolean {
+  // Marketing Materials are for the whole team: the dashboard password is enough.
+  if (bucket === 'Team Data') return !path.startsWith('marketing/')
+  return bucket === 'MF Data' && (path.endsWith('/screener.json') || path === 'whitelist.json')
 }
 
 function signingKey(password: string, salt: string): Buffer {

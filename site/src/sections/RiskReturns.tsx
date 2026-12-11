@@ -5,7 +5,7 @@
 // (trailing_return, risk_metrics, composite_risk_score). This file only sorts,
 // filters and colours it; it never recalculates a figure.
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMeta, useRisk, useRiskAll } from '../hooks/useData'
 import ComingFunds from '../components/ComingFunds'
 import DownloadButton from '../components/DownloadButton'
@@ -16,6 +16,7 @@ import type { SheetSpec } from '../utils/xlsx'
 import type { RiskFundRow, RiskPeriod, RiskRatios, RollingWindow, SipPeriod } from '../types'
 import FundLink from '../components/FundLink'
 import { fuzzyMatcher } from '../utils/fuzzy'
+import { OTHER_THEMES, SECTORAL_GROUPS, SECTORAL_SLUG, sectoralGroupOf } from '../config/sectoralGroups'
 
 const EQUITY_HYBRID_CLASSES = ['Equity', 'Hybrid']
 // Index funds, ETFs and FoFs have returns and risk too, but no category benchmark.
@@ -176,6 +177,8 @@ export function tint(v: number | null | undefined, better: Better,
 export default function RiskReturns() {
   const { data: meta } = useMeta()
   const [slug, setSlug] = useState('')
+  /** Sectoral/Thematic only: one sector group at a time ('' = all of it). */
+  const [sub, setSub] = useState('')
   const [view, setView] = useState<View>('all')
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' }>({ key: 'r_3Y', dir: 'desc' })
@@ -195,7 +198,11 @@ export default function RiskReturns() {
   /** Single-category files only: the category average and benchmark rows. */
   const one = isAll ? null : single.data
   const [limit, setLimit] = useState(PAGE)
-  const slugOf = (f: RiskFundRow) => f.category_slug ?? activeSlug
+  const isSectoral = activeSlug === SECTORAL_SLUG
+  const subOn = isSectoral && !!sub
+  useEffect(() => { setSub('') }, [activeSlug])
+  /** The peer group a fund is coloured against: its category, or its sector group when one is picked. */
+  const slugOf = (f: RiskFundRow) => (subOn ? `${SECTORAL_SLUG}:${sub}` : f.category_slug ?? activeSlug)
 
   const cols = view === 'returns' ? RETURN_COLS : view === 'ratios' ? [...RATIO_COLS, ...FACT_COLS]
     : view === 'sip' ? SIP_COLS : view === 'rolling' ? ROLL_COLS : ALL_COLS
@@ -204,7 +211,12 @@ export default function RiskReturns() {
     const q = query.trim().toLowerCase()
     // Forgiving match (typos, "midcap" for "Mid Cap", PPFAS...); the table's own sort still applies.
     const hit = fuzzyMatcher(q)
-    const list = (data?.funds ?? []).filter(f => hit(f.scheme_name) || (isAll && hit(f.category_name ?? '')))
+    const list = (data?.funds ?? []).filter(f => (hit(f.scheme_name) || (isAll && hit(f.category_name ?? '')))
+      && (!subOn || sectoralGroupOf(f.scheme_name) === sub))
+    // The Fund column sorts by name: A → Z first, Z → A on a second click.
+    if (sort.key === 'name') {
+      return [...list].sort((a, b) => (sort.dir === 'asc' ? 1 : -1) * a.scheme_name.localeCompare(b.scheme_name, 'en', { sensitivity: 'base' }))
+    }
     const col = ALL_COLS.find(c => c.key === sort.key)
     if (!col) return list
     // Blanks always sink to the bottom, whichever way the column is sorted.
@@ -215,14 +227,18 @@ export default function RiskReturns() {
       if (vb == null) return -1
       return sort.dir === 'desc' ? vb - va : va - vb
     })
-  }, [data, query, sort])
+  }, [data, query, sort, subOn, sub])
 
   // Colour against the whole category, not just the rows a search left visible,
   // so filtering never changes what "top quarter" means. In All Categories each
   // fund is still judged against its own category, never against the mix.
   const cuts = useMemo(() => {
     const byCat: Record<string, RiskFundRow[]> = {}
-    for (const f of data?.funds ?? []) (byCat[slugOf(f)] ??= []).push(f)
+    for (const f of data?.funds ?? []) {
+      (byCat[f.category_slug ?? activeSlug] ??= []).push(f)
+      // Each sector group of Sectoral/Thematic is also its own peer group.
+      if ((f.category_slug ?? activeSlug) === SECTORAL_SLUG) (byCat[`${SECTORAL_SLUG}:${sectoralGroupOf(f.scheme_name)}`] ??= []).push(f)
+    }
     const out: Record<string, Record<string, ReturnType<typeof cutoffs>>> = {}
     for (const [slug, rows] of Object.entries(byCat)) {
       out[slug] = {}
@@ -235,12 +251,13 @@ export default function RiskReturns() {
   }, [data])
 
   const onSort = (key: string) =>
-    setSort(s => (s.key === key ? { key, dir: s.dir === 'desc' ? 'asc' : 'desc' } : { key, dir: 'desc' }))
+    setSort(s => (s.key === key ? { key, dir: s.dir === 'desc' ? 'asc' : 'desc' } : { key, dir: key === 'name' ? 'asc' : 'desc' }))
 
   const buildExport = (): SheetSpec | null => {
     if (!data) return null
     const desk = currentDesk()
-    const catName = isAll ? 'All categories' : one?.category_name ?? ''
+    const catName = isAll ? 'All categories'
+      : `${one?.category_name ?? ''}${subOn ? ` - ${[...SECTORAL_GROUPS, OTHER_THEMES].find(g => g.id === sub)?.label ?? ''}` : ''}`
     const columns: SheetSpec['columns'] = [
       { key: 'fund', label: 'Fund Name', type: 'text', width: 46 },
       ...(isAll ? [{ key: 'category', label: 'Category', type: 'text' as const, width: 24 }] : []),
@@ -333,14 +350,28 @@ export default function RiskReturns() {
         <div className="tab-bar shrink-0 flex items-center gap-2">
           <button onClick={() => setView('returns')} className={`tab-btn${view === 'returns' ? ' active accent' : ''}`}>Returns</button>
           <button onClick={() => setView('ratios')}  className={`tab-btn${view === 'ratios'  ? ' active accent' : ''}`}>Ratios</button>
-          <button onClick={() => { setView('sip'); if (!sort.key.startsWith('sip_')) setSort({ key: 'sip_3Y', dir: 'desc' }) }}
+          <button onClick={() => { setView('sip'); if (!sort.key.startsWith('sip_') && sort.key !== 'name') setSort({ key: 'sip_3Y', dir: 'desc' }) }}
                   className={`tab-btn${view === 'sip' ? ' active accent' : ''}`}>SIP Returns</button>
-          <button onClick={() => { setView('rolling'); if (!sort.key.startsWith('roll_')) setSort({ key: 'roll_3Y_beat', dir: 'desc' }) }}
+          <button onClick={() => { setView('rolling'); if (!sort.key.startsWith('roll_') && sort.key !== 'name') setSort({ key: 'roll_3Y_beat', dir: 'desc' }) }}
                   className={`tab-btn${view === 'rolling' ? ' active accent' : ''}`}>Rolling</button>
           <button onClick={() => setView('all')}     className={`tab-btn${view === 'all'     ? ' active accent' : ''}`}>All</button>
           <DownloadButton build={buildExport} disabledHint="No funds in this category yet" />
         </div>
       </div>
+
+      {isSectoral && (
+        <div className="flex items-center gap-2 mb-3 flex-wrap text-xs">
+          <span style={{ color: 'var(--text-mid)' }}>Sector:</span>
+          <span className="tab-bar">
+            {[{ id: '', label: 'All Sectoral/Thematic' }, ...SECTORAL_GROUPS, OTHER_THEMES].map(g => (
+              <button key={g.id} className={`tab-btn${sub === g.id ? ' active accent' : ''}`} onClick={() => setSub(g.id)}>
+                {g.label}{data && g.id ? ` (${data.funds.filter(f => sectoralGroupOf(f.scheme_name) === g.id).length})` : ''}
+              </button>
+            ))}
+          </span>
+          {subOn && <span style={{ color: 'var(--text-low)' }}>Green / red shading compares each fund with this sector group only.</span>}
+        </div>
+      )}
 
       <div className="flex items-center gap-3 mb-3 flex-wrap">
         <input
@@ -385,7 +416,10 @@ export default function RiskReturns() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th className="sticky-col text-left" style={{ minWidth: 240 }}>Fund</th>
+                  <th className="sticky-col text-left" onClick={() => onSort('name')} title="Sort by fund name (A → Z, click again for Z → A)"
+                      style={{ minWidth: 240, cursor: 'pointer', userSelect: 'none', color: sort.key === 'name' ? 'var(--accent-a)' : undefined }}>
+                    Fund{sort.key === 'name' ? (sort.dir === 'asc' ? ' ▲' : ' ▼') : ''}
+                  </th>
                   {cols.map(c => {
                     const on = sort.key === c.key
                     return (
@@ -403,7 +437,7 @@ export default function RiskReturns() {
                 {one && (
                   <tr className="benchmark-row">
                     <td className="sticky-col text-xs font-semibold" style={{ color: 'var(--text-mid)' }}>
-                      Category average
+                      {subOn ? 'Sectoral/Thematic average (all themes)' : 'Category average'}
                     </td>
                     {cols.map(c => cell(c, one.category_average, false))}
                   </tr>

@@ -6,6 +6,7 @@ import { route, readFile } from './server/neonFiles'
 import { handleAuth, isProtected, readCookie, sessionValid, SESSION_COOKIE } from './server/auth'
 import { handleBlacklist } from './server/lists'
 import { handleClients } from './server/clients'
+import { handleMarketing, handleWhitelistAdded, handleWhitelistFunds } from './server/teamFiles'
 import { handleReports, serveReport } from './server/reports'
 import { handleHoldings, handleNav, handleSeries } from './server/navLookup'
 import { siteGate } from './server/siteGate'
@@ -56,6 +57,7 @@ function hasLocal(pathname: string): boolean {
 function neonData(): Plugin {
   const databaseUrl = readEnv('DATABASE_URL')
   const password = readEnv('WHITELIST_PASSWORD')
+  const refreshPassword = readEnv('WL_REFRESH_PASSWORD')
   const sitePassword = readEnv('SITE_PASSWORD')
   return {
     name: 'neon-data',
@@ -109,6 +111,30 @@ function neonData(): Plugin {
           res.setHeader('content-type', 'application/json')
           return res.end(r.body)
         }
+        if (action === 'marketing') {
+          const read = () => new Promise<string>(resolve => { let b = ''; req.on('data', c => { b += c }); req.on('end', () => resolve(b)) })
+          const r = await handleMarketing(req.method ?? 'GET', read, { databaseUrl })
+            .catch(err => { console.error('[vite] marketing', err); return { status: 502, body: '{"error":"database error"}' } })
+          res.statusCode = r.status
+          res.setHeader('content-type', 'application/json')
+          return res.end(r.body)
+        }
+        if (action === 'whitelist-added') {
+          const read = () => new Promise<string>(resolve => { let b = ''; req.on('data', c => { b += c }); req.on('end', () => resolve(b)) })
+          const r = await handleWhitelistAdded(req.method ?? 'GET', req.headers.cookie, read, { password, databaseUrl })
+            .catch(err => { console.error('[vite] whitelist-added', err); return { status: 502, body: '{"error":"database error"}' } })
+          res.statusCode = r.status
+          res.setHeader('content-type', 'application/json')
+          return res.end(r.body)
+        }
+        if (action === 'whitelist-funds') {
+          const read = () => new Promise<string>(resolve => { let b = ''; req.on('data', c => { b += c }); req.on('end', () => resolve(b)) })
+          const r = await handleWhitelistFunds(req.method ?? 'GET', req.headers.cookie, read, { password, databaseUrl, refreshPassword })
+            .catch(err => { console.error('[vite] whitelist-funds', err); return { status: 502, body: '{"error":"database error"}' } })
+          res.statusCode = r.status
+          res.setHeader('content-type', 'application/json')
+          return res.end(r.body)
+        }
         if (action === 'clients') {
           const read = () => new Promise<string>(resolve => { let b = ''; req.on('data', c => { b += c }); req.on('end', () => resolve(b)) })
           const r = await handleClients(new URL(req.url ?? '', 'http://localhost').searchParams, req.method ?? 'GET', read, databaseUrl)
@@ -138,7 +164,7 @@ function neonData(): Plugin {
         const pathname = (req.url ?? '').split('?')[0]
         const target = route(pathname)
         if (!target) return next()
-        if (target.bucket === 'MF Data' && isProtected(target.path)) {
+        if (isProtected(target.path, target.bucket)) {
           const token = readCookie(req.headers.cookie, SESSION_COOKIE)
           if (!password || !databaseUrl || !sessionValid(token, password, databaseUrl)) {
             res.statusCode = 401

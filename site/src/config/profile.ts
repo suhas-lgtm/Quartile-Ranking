@@ -8,7 +8,7 @@
 // adding it to SectionId and ALL_TABS, and rendering it in App.tsx.
 
 export type SectionId = 'market-pulse' | 'quartile' | 'risk' | 'calendar' | 'p2p' | 'portfolio' | 'pcompare' | 'compare' | 'screener'
-  | 'aum' | 'industry' | 'nfo' | 'dividends' | 'watchlist' | 'whitelist' | 'blacklist' | 'alerts'
+  | 'aum' | 'industry' | 'nfo' | 'dividends' | 'watchlist' | 'whitelist' | 'whitelist-funds' | 'whitelist-armstrong' | 'marketing' | 'blacklist' | 'alerts'
 
 /** In the order they appear in the header. */
 export const ALL_TABS: ReadonlyArray<{ id: SectionId; label: string }> = [
@@ -27,6 +27,9 @@ export const ALL_TABS: ReadonlyArray<{ id: SectionId; label: string }> = [
   { id: 'dividends',    label: 'Dividends' },
   { id: 'watchlist',    label: 'Fund Signals' },
   { id: 'whitelist',    label: 'Whitelist Screener' },
+  { id: 'whitelist-funds', label: 'Whitelist Funds' },
+  { id: 'whitelist-armstrong', label: 'Whitelist Funds by Armstrong' },
+  { id: 'marketing',    label: 'Marketing Materials' },
   { id: 'blacklist',    label: 'Blacklist' },
   { id: 'alerts',       label: 'Auto Mailing' },
 ]

@@ -10,12 +10,15 @@ import { route, readFile } from '../../server/neonFiles'
 import { handleAuth, isProtected, readCookie, sessionValid, SESSION_COOKIE } from '../../server/auth'
 import { handleBlacklist } from '../../server/lists'
 import { handleClients } from '../../server/clients'
+import { handleMarketing, handleWhitelistAdded, handleWhitelistFunds } from '../../server/teamFiles'
 import { handleReports } from '../../server/reports'
 import { handleHoldings, handleNav, handleSeries } from '../../server/navLookup'
 
 export interface Env {
   DATABASE_URL?: string
   WHITELIST_PASSWORD?: string
+  /** Password for "Refresh now" on Whitelist Funds (server/teamFiles.ts). */
+  WL_REFRESH_PASSWORD?: string
 }
 
 const NO_STORE = { 'cache-control': 'private, no-store' }
@@ -59,7 +62,7 @@ export async function serveFile(req: Request, env: Env): Promise<Response> {
 
   const target = route(new URL(req.url).pathname)
   if (!target) return new Response('Not found', { status: 404 })
-  const protectedFile = target.bucket === 'MF Data' && isProtected(target.path)
+  const protectedFile = isProtected(target.path, target.bucket)
   if (!protectedFile) return edgeCached(req, () => readPublic(req, databaseUrl, target))
 
   // Whitelist Screener data needs a login; fails closed without a password set.
@@ -125,6 +128,29 @@ export async function serveApi(req: Request, env: Env): Promise<Response> {
   if (action === 'clients') {
     const r = await handleClients(url.searchParams, req.method, () => req.text(), env.DATABASE_URL)
       .catch(err => { console.error('clients', err); return { status: 502, body: '{"error":"database error"}' } })
+    return new Response(r.body, { status: r.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
+  }
+
+  // Marketing Materials editions (dashboard password only).
+  if (action === 'marketing') {
+    const r = await handleMarketing(req.method, () => req.text(), { databaseUrl: env.DATABASE_URL })
+      .catch(err => { console.error('marketing', err); return { status: 502, body: '{"error":"database error"}' } })
+    return new Response(r.body, { status: r.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
+  }
+
+  // Funds added by hand to Whitelist Funds (Whitelist login).
+  if (action === 'whitelist-added') {
+    const r = await handleWhitelistAdded(req.method, req.headers.get('cookie'), () => req.text(),
+                                         { password: env.WHITELIST_PASSWORD, databaseUrl: env.DATABASE_URL })
+      .catch(err => { console.error('whitelist-added', err); return { status: 502, body: '{"error":"database error"}' } })
+    return new Response(r.body, { status: r.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
+  }
+
+  // The frozen Whitelist Funds lists (Whitelist login).
+  if (action === 'whitelist-funds') {
+    const r = await handleWhitelistFunds(req.method, req.headers.get('cookie'), () => req.text(),
+                                         { password: env.WHITELIST_PASSWORD, databaseUrl: env.DATABASE_URL, refreshPassword: env.WL_REFRESH_PASSWORD })
+      .catch(err => { console.error('whitelist-funds', err); return { status: 502, body: '{"error":"database error"}' } })
     return new Response(r.body, { status: r.status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } })
   }
 

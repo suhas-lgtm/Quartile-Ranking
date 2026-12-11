@@ -10,7 +10,7 @@ import { useEffect, useMemo, useState } from 'react'
 import AumRange, { inAumRange, describeAumRange, type AumRangeValue } from '../components/AumRange'
 import TableSearch from '../components/TableSearch'
 import { fuzzyMatcher } from '../utils/fuzzy'
-import { useMeta, useScreener } from '../hooks/useData'
+import { useBrokerage, useMeta, useScreener } from '../hooks/useData'
 import ComingFunds from '../components/ComingFunds'
 import DownloadButton from '../components/DownloadButton'
 import { currentDesk } from '../config/products'
@@ -20,18 +20,18 @@ import type { SheetSpec } from '../utils/xlsx'
 import type { ScreenerData, ScreenerFund, ScreenerParam, ScreenerRatio } from '../types'
 import FundLink from '../components/FundLink'
 
-const EQUITY_HYBRID_CLASSES = ['Equity', 'Hybrid']
-const MAIN_TAB_NAMES = [
+export const EQUITY_HYBRID_CLASSES = ['Equity', 'Hybrid']
+export const MAIN_TAB_NAMES = [
   'Large Cap', 'Large & Mid Cap', 'Mid Cap', 'Small Cap',
   'Flexi Cap', 'Balanced Advantage', 'Multi Asset Allocation',
 ]
 // Bumped when the default weights change, so every browser picks up the new
 // defaults instead of an older saved set (v2: Active Share 8% -> 0%).
-const WEIGHTS_KEY = 'wl_screener_weights_v2'
-const AUM_KEY = 'wl_aum_range_v1'
+export const WEIGHTS_KEY = 'wl_screener_weights_v2'
+export const AUM_KEY = 'wl_aum_range_v1'
 
-type Group = 'risk' | 'performance' | 'drawdown'
-const GROUPS: { id: Group; label: string }[] = [
+export type Group = 'risk' | 'performance' | 'drawdown'
+export const GROUPS: { id: Group; label: string }[] = [
   { id: 'risk', label: 'Risk Ratios' },
   { id: 'performance', label: 'Performance Ratios' },
   { id: 'drawdown', label: 'Drawdown' },
@@ -69,7 +69,7 @@ function ratioParam(key: ScreenerRatio, label: string, group: Group,
 }
 const alphaShow = (v: number | null | undefined) => (v == null ? '—' : (v * 100).toFixed(2))
 
-const PARAMS: Param[] = [
+export const PARAMS: Param[] = [
   ratioParam('beta', 'Beta', 'risk', v => n2(v),
     'Sensitivity to the category benchmark over 1Y, 3Y and 5Y. Lower = less market risk, scores higher.'),
   ratioParam('relative_risk', 'Relative Risk', 'risk', v => n2(v),
@@ -125,7 +125,7 @@ const SUMMARY_HELP: { key: 'score' | Group; label: string; help: string }[] = [
 const summaryHelp = (k: 'score' | Group) => SUMMARY_HELP.find(x => x.key === k)!.help
 
 /** Weighted average of the parameter scores that exist. */
-function weighted(scores: ScreenerFund['scores'], weights: Record<string, number>,
+export function weighted(scores: ScreenerFund['scores'], weights: Record<string, number>,
                   keys: ScreenerParam[]): number | null {
   if (!scores) return null
   let num = 0, den = 0
@@ -153,7 +153,7 @@ function band(rank: number): { bg: string; fg: string } | null {
   return null
 }
 
-function loadWeights(): Record<string, number> | null {
+export function loadWeights(): Record<string, number> | null {
   try {
     const raw = localStorage.getItem(WEIGHTS_KEY)
     return raw ? JSON.parse(raw) : null
@@ -167,7 +167,7 @@ function loadWeights(): Record<string, number> | null {
  * without a session the screener files answer 401, so this form is the only
  * way in, not just a curtain over data the browser already has.
  */
-function LoginGate({ onSuccess }: { onSuccess: () => void }) {
+export function LoginGate({ onSuccess, title = 'Whitelist Screener' }: { onSuccess: () => void; title?: string }) {
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -198,7 +198,7 @@ function LoginGate({ onSuccess }: { onSuccess: () => void }) {
     <section className="px-4 sm:px-6 py-16 max-w-screen-2xl mx-auto">
       <form onSubmit={submit} className="card p-6 max-w-sm mx-auto">
         <div className="font-display font-bold text-base mb-1" style={{ color: 'var(--text-hi)' }}>
-          🔒 Whitelist Screener
+          🔒 {title}
         </div>
         <p className="text-xs mb-4" style={{ color: 'var(--text-mid)' }}>
           This section is for Armstrong employees. Enter the team password to continue.
@@ -237,6 +237,8 @@ export default function WhitelistScreener() {
   }
 
   const { data: meta } = useMeta()
+  const brokerage = useBrokerage(auth === 'in')
+  const brok = (code: string) => brokerage?.rates[code]?.rate ?? null
   const [slug, setSlug] = useState('')
   const [showRaw, setShowRaw] = useState(true)
   const [showUnranked, setShowUnranked] = useState(false)
@@ -301,13 +303,14 @@ export default function WhitelistScreener() {
       { key: 'rank', label: 'Rank', type: 'int', width: 6 },
       { key: 'fund', label: 'Fund Name', type: 'text', width: 46 },
       { key: 'aum', label: 'AUM ₹ Cr (quarterly avg)', type: 'number' },
+      { key: 'brokerage', label: 'Brokerage % (trail, a year)', type: 'number' },
       { key: 'score', label: 'Score', type: 'number' },
       ...GROUPS.map(g => ({ key: g.id, label: g.label, type: 'number' as const })),
       ...PARAMS.map(p => ({ key: `s_${p.key}`, label: `${p.label} (score)`, type: 'number' as const })),
       ...PARAMS.map(p => ({ key: `r_${p.key}`, label: `${p.label} (value)`, type: 'text' as const, width: 14 })),
     ]
     const rows: SheetSpec['rows'] = ranked.map((r, i) => {
-      const row: SheetSpec['rows'][number] = { rank: i + 1, fund: r.fund.scheme_name, aum: r.fund.aum_cr ?? null, score: r.score }
+      const row: SheetSpec['rows'][number] = { rank: i + 1, fund: r.fund.scheme_name, aum: r.fund.aum_cr ?? null, brokerage: brok(r.fund.scheme_code), score: r.score }
       for (const g of GROUPS) row[g.id] = r.groups[g.id]
       for (const p of PARAMS) {
         row[`s_${p.key}`] = r.fund.scores?.[p.key] ?? null
@@ -460,6 +463,10 @@ export default function WhitelistScreener() {
                           title={`AMFI quarterly average AUM${data?.aum_period ? ` for ${data.aum_period}` : ''}, all plans of the fund, ₹ crore`}>
                         AUM ₹ Cr<div style={{ fontWeight: 400, opacity: 0.7, fontSize: 10 }}>qtr avg</div>
                       </th>
+                      <th style={{ textAlign: 'right' }}
+                          title={`Trail brokerage the team earns, % a year (team rate sheet${brokerage ? `, loaded ${fmtDate(brokerage.updated)}` : ''}). Not part of the Score.`}>
+                        Brokerage<div style={{ fontWeight: 400, opacity: 0.7, fontSize: 10 }}>% a year</div>
+                      </th>
                       <th style={{ textAlign: 'right' }} title={summaryHelp('score')}>Score</th>
                       {GROUPS.map(g => (
                         <th key={g.id} style={{ textAlign: 'right' }} title={summaryHelp(g.id)}>
@@ -491,6 +498,10 @@ export default function WhitelistScreener() {
                           </td>
                           <td className="ret-cell" style={{ color: 'var(--text-mid)' }}>
                             {r.fund.aum_cr == null ? '—' : Math.round(r.fund.aum_cr).toLocaleString('en-IN')}
+                          </td>
+                          <td className="ret-cell" style={{ color: 'var(--text-hi)' }}
+                              title={brokerage?.rates[r.fund.scheme_code]?.sheet_name ?? 'Not in the brokerage sheet'}>
+                            {brok(r.fund.scheme_code) == null ? '—' : `${brok(r.fund.scheme_code)!.toFixed(2)}%`}
                           </td>
                           <td className="ret-cell font-semibold" style={{ color: 'var(--accent-a)' }}>{scoreCell(r.score)}</td>
                           {GROUPS.map(g => <td key={g.id} className="ret-cell">{scoreCell(r.groups[g.id])}</td>)}
