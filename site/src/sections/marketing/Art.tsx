@@ -77,10 +77,13 @@ export function IndiaMap({ value, label, size = 170 }: { value: number | null; l
         </linearGradient>
       </defs>
       <path d={path(india as Feature) ?? ''} fill="url(#india-fill)" stroke="#fff" strokeWidth={1.2} opacity={0.95} />
+      <text x={size / 2} y={size - 2} fontSize={9} fontWeight={800} fill="#fff" textAnchor="middle" stroke="#0B2545" strokeWidth={2.5} paintOrder="stroke">
+        {label} {value == null ? '' : `${value >= 0 ? '+' : ''}${(value * 100).toFixed(1)}%`}
+      </text>
       {mumbai && (
         <g transform={`translate(${mumbai[0]},${mumbai[1]})`}>
           <circle r={9} fill="#0B2545" opacity={0.25} /><circle r={4} fill="#0B2545" stroke="#fff" strokeWidth={1.2} />
-          <text x={-6} y={22} fontSize={9} fontWeight={800} fill="#fff" textAnchor="end">{label} {value == null ? '' : `${value >= 0 ? '+' : ''}${(value * 100).toFixed(1)}%`}</text>
+
         </g>
       )}
     </svg>
@@ -90,8 +93,11 @@ export function IndiaMap({ value, label, size = 170 }: { value: number | null; l
 /* ── drawn illustrations (simple, flat, brand colours) ─────────────────── */
 
 const NAVY = '#0B2545', GREEN = '#1E9E6A', BLUE = '#1F6FB2', SKY = '#5AA9E6', GOLD = '#E8A33D'
-const Svg = ({ children, w = 170, h = 130 }: { children: ReactNode; w?: number; h?: number }) =>
-  <svg viewBox="0 0 170 130" width={w} height={h} style={{ display: 'block' }}>{children}</svg>
+const Svg = ({ children }: { children: ReactNode }) =>
+  <svg viewBox="0 0 170 130" width="100%" height="100%" style={{ display: 'block' }}>{children}</svg>
+
+/** An illustration at a given size (they are drawn on a 170 × 130 canvas). */
+export const Art = ({ children, w = 104 }: { children: ReactNode; w?: number }) => <div style={{ width: w, height: w * 130 / 170 }}>{children}</div>
 
 export const Trophy = () => (
   <Svg>

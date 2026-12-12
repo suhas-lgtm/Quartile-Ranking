@@ -25,15 +25,39 @@ interface EditionIndex { lists: { id: string; made: string; as_of: string | null
  *  sheet — a touch under exact, or rounding pushes each page onto a second sheet. */
 const A3_PRINT_ZOOM = (1580 / A3.h).toFixed(4)
 
+/**
+ * The page fonts as @font-face rules with the font files inlined, so the PNG is drawn in the
+ * same fonts as the screen (an image cannot fetch web fonts itself). Latin glyphs only; made
+ * once per visit. Empty if the fonts cannot be fetched — the PNG then uses Segoe UI.
+ */
+let fontCss: Promise<string> | null = null
+function embeddedFonts(): Promise<string> {
+  fontCss ??= (async () => {
+    const url = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;700;800;900&family=Montserrat:wght@700;800;900&display=swap'
+    const css = await (await fetch(url)).text()
+    const blocks = css.split('/*').filter(b => /\b(latin|latin-ext) \*\//.test(b)).map(b => b.slice(b.indexOf('@font-face')))
+    const toData = async (u: string) => {
+      const blob = await (await fetch(u)).blob()
+      return await new Promise<string>(res => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.readAsDataURL(blob) })
+    }
+    const out = await Promise.all(blocks.map(async b => {
+      const m = b.match(/url\((https:[^)]+)\)/)
+      return m ? b.replace(m[1], await toData(m[1])) : b
+    }))
+    return out.join('\n')
+  })().catch(() => '')
+  return fontCss
+}
+
 /** Save one page as an A3 PNG: 842 × 1191 drawn 4× (3368 × 4764 px, about 290 dots an inch on A3). */
 async function savePng(id: string, name: string) {
   const el = document.getElementById(id)
   if (!el) return
-  const { toPng } = await import('html-to-image')
+  const [{ toPng }, fontEmbedCSS] = await Promise.all([import('html-to-image'), embeddedFonts()])
   const shadow = el.style.boxShadow
   el.style.boxShadow = 'none'
   try {
-    const url = await toPng(el, { pixelRatio: 4, cacheBust: true, width: A3.w, height: A3.h, style: { margin: '0' } })
+    const url = await toPng(el, { pixelRatio: 4, cacheBust: true, width: A3.w, height: A3.h, style: { margin: '0' }, ...(fontEmbedCSS ? { fontEmbedCSS } : { skipFonts: true }) })
     const a = document.createElement('a')
     a.href = url; a.download = `${name}.png`; a.click()
   } finally { el.style.boxShadow = shadow }

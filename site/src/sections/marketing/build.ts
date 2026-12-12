@@ -19,8 +19,13 @@ export interface Fund {
   beat3: number | null; roll3: number | null
   down: number | null; up: number | null; sharpe: number | null; dd: number | null
 }
+/** A line for a chart: values rebased to 100 at the start, one point a week (1 year) or a month (5 years). */
+export interface Series { name: string; points: number[] }
+
 export interface Edition {
   made: string; as_of: string
+  /** Chart lines and the last month of each index (for sparklines). Older editions have none. */
+  charts?: { year: Series[]; fiveYear: Series[]; spark: Record<string, number[]>; yearLabels: string[]; fiveLabels: string[] }
   pages: {
     market: { rows: { name: string; broad: boolean; close: number | null; r1m: number | null; r1y: number | null; r3y: number | null; r5y: number | null }[] }
     top: { rows: (Fund & { bench: string | null; bench3: number | null; avg3: number | null })[] }
@@ -240,5 +245,34 @@ export function buildEdition(args: {
       .map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
   } : null
 
-  return { made: args.made, as_of, pages: { market, top, scorecard, picks, sip, flows, consistency, global, sectors, growth, hybrid, sif } }
+  // Charts: indices rebased to 100 — weekly over the last year, monthly over five; and a 30-day sparkline each.
+  const rebase = (h: [string, number][], days: number, step: number) => {
+    if (h.length < 2) return { points: [] as number[], labels: [] as string[] }
+    const end = new Date(h[h.length - 1][0])
+    const out: number[] = [], labels: string[] = []
+    for (let d = days; d >= 0; d -= step) {
+      const t = new Date(end); t.setDate(t.getDate() - d)
+      const want = t.toISOString().slice(0, 10)
+      let lo = 0, hi = h.length - 1
+      if (h[0][0] > want) continue
+      while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (h[mid][0] <= want) lo = mid; else hi = mid - 1 }
+      out.push(h[lo][1]); labels.push(h[lo][0])
+    }
+    return { points: out.map(v => +(100 * v / out[0]).toFixed(2)), labels }
+  }
+  const CHART = ['NIFTY 50', 'NIFTY MIDCAP 150', 'NIFTY SMALLCAP 250', 'GOLD (GOLDBEES)', 'S&P 500', 'NASDAQ 100', 'NIKKEI 225', 'FTSE 100',
+    ...sectors.rows.slice(0, 3).map(r => r.name)]
+  const series = (days: number, step: number) => CHART.flatMap(n => {
+    const i = args.indices.find(x => x.index_name === n)
+    const r = i ? rebase(i.history, days, step) : null
+    return r && r.points.length > 3 ? [{ name: n, points: r.points, labels: r.labels }] : []
+  })
+  const yr = series(364, 7), five = series(365 * 5, 30)
+  const charts = {
+    year: yr.map(({ name, points }) => ({ name, points })), fiveYear: five.map(({ name, points }) => ({ name, points })),
+    yearLabels: yr[0]?.labels ?? [], fiveLabels: five[0]?.labels ?? [],
+    spark: Object.fromEntries(args.indices.filter(i => i.history?.length > 30).map(i => [i.index_name, i.history.slice(-30).map(x => x[1])])),
+  }
+
+  return { made: args.made, as_of, charts, pages: { market, top, scorecard, picks, sip, flows, consistency, global, sectors, growth, hybrid, sif } }
 }
