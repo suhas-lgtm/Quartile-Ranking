@@ -369,7 +369,7 @@ export default function Reallocation() {
             <span className="font-display font-bold text-sm" style={{ color: EX_COLOUR }}>Existing holdings</span>
             <span className="text-[11px]" style={{ color: 'var(--text-mid)' }}>
               {inrShort(exTotal)} in {existing.size} funds
-              {exInvested != null && <> · invested {inrShort(exInvested)} · gain <b className={retColor(exTotal - exInvested)}>{inrShort(exTotal - exInvested)} ({fmtPct(exTotal / exInvested - 1)})</b></>}
+              {exInvested != null && exInvested > 0 && <> · invested {inrShort(exInvested)} · gain <b className={retColor(exTotal - exInvested)}>{inrShort(exTotal - exInvested)} ({fmtPct(exTotal / exInvested - 1)})</b></>}
             </span>
             {(unmatched > 0 || unsure > 0) && (
               <span className="text-[11px] print:hidden" style={{ color: '#F59E0B' }}>
@@ -481,8 +481,11 @@ export default function Reallocation() {
               </tbody>
             </table>
           </div>
-          {/* Add a fund the client holds, by hand — when there is no file, or one is missing from it. */}
-          <div className="px-4 py-3 flex items-center gap-3 flex-wrap print:hidden" style={{ borderTop: '1px solid var(--line)' }}>
+        </div>
+        {/* Add a fund the client holds, by hand — when there is no file, or one is missing from it. In its own box,
+            outside the table's (clipping) card, so the fund suggestions can open over the page. */}
+        <div className="card mb-4 print:hidden" style={{ position: 'relative', zIndex: 30 }}>
+          <div className="px-4 py-3 flex items-center gap-3 flex-wrap">
             <span className="text-xs font-semibold" style={{ color: 'var(--text-hi)' }}>+ Add a fund</span>
             <div style={{ flex: 1, minWidth: 280, maxWidth: 520 }}>
               <FundPicker funds={funds} value={addPick} onChange={setAddPick}
