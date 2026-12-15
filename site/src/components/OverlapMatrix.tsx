@@ -16,7 +16,7 @@ function colour(v: number | null): string {
   return 'rgba(52,211,153,0.3)'
 }
 
-export default function OverlapMatrix({ funds }: { funds: { code: string; name: string }[] }) {
+export default function OverlapMatrix({ funds }: { funds: { code: string; name: string; tag?: string }[] }) {
   const [ports, setPorts] = useState<Record<string, Port | null>>({})
   useEffect(() => {
     for (const f of funds) {
@@ -69,6 +69,7 @@ export default function OverlapMatrix({ funds }: { funds: { code: string; name: 
               <tr key={fa.code}>
                 <td className="sticky-col text-xs truncate" style={{ maxWidth: 240 }} title={fa.name}>
                   <span style={{ color: 'var(--text-low)' }}>#{i + 1}</span> {short(fa.name)}
+                  {fa.tag && <span className="ml-1 px-1.5 py-0.5 rounded text-[10px] font-semibold" style={{ background: 'rgba(248,113,113,0.18)', color: '#F87171' }}>{fa.tag}</span>}
                 </td>
                 {funds.map((fb, j) => {
                   if (i === j) return <td key={fb.code} className="text-center text-xs" style={{ color: 'var(--text-low)' }}>—</td>

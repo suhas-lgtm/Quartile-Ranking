@@ -582,16 +582,23 @@ export default function PortfolioReview({ sides, title = 'Mutual fund analysis' 
 
       {/* Overlap for each portfolio on its own — the existing one first, as the reason for exiting funds. */}
       {shown.map(x => {
-        const funds = fundsOf(x.s)
-        const leftOut = priced(x.s).filter(l => isDebt(l.code)).length
         const isExisting = two && x.i === 0
-        const exited = isExisting ? priced(x.s).filter(l => !priced(shown[1].s).some(m => m.code === l.code)).map(l => name(l.code)) : []
+        const exitedLines = isExisting ? priced(x.s).filter(l => !priced(shown[1].s).some(m => m.code === l.code)) : []
+        const exitedSet = new Set(exitedLines.map(l => l.code))
+        const exited = exitedLines.map(l => name(l.code))
+        // Every fund we suggest exiting is shown in the existing overlap (tagged), even a hybrid, index or
+        // international one; only pure debt funds stay out, as they hold no stocks to overlap.
+        const assetOf = (code: string) => meta?.categories.find(c => c.slug === fundByCode.get(code)?.s)?.asset_class
+        const funds = priced(x.s)
+          .filter(l => !isDebt(l.code) || (exitedSet.has(l.code) && !!assetOf(l.code) && assetOf(l.code) !== 'Debt'))
+          .map(l => ({ code: l.code, name: name(l.code), tag: exitedSet.has(l.code) ? 'Exiting' : undefined }))
+        const leftOut = priced(x.s).filter(l => !funds.some(f => f.code === l.code)).length
         const heading = `Portfolio Overlap${two ? ` — ${x.s.label} Portfolio` : ''}`
         return (
           <div key={`ov${x.i}`}>
             <div className="card px-4 py-3 mb-2 mt-2 flex items-center gap-2 flex-wrap text-xs print:hidden" style={{ borderLeft: `3px solid ${x.s.colour}` }}>
               <span className="font-display font-bold text-sm" style={{ color: 'var(--text-hi)' }}>{heading}</span>
-              <span style={{ color: 'var(--text-low)' }}>{funds.length} equity funds · updates as you change the funds</span>
+              <span style={{ color: 'var(--text-low)' }}>{funds.length} funds{funds.some(f => f.tag) ? ` (${funds.filter(f => f.tag).length} exiting)` : ''} · updates as you change the funds</span>
             </div>
             {funds.length > 1 ? (
               <PdfSection id={isExisting ? 'overlap-existing' : 'overlap'} page
@@ -608,7 +615,7 @@ export default function PortfolioReview({ sides, title = 'Mutual fund analysis' 
                 <OverlapMatrix funds={funds} />
                 {leftOut > 0 && (
                   <p className="text-[11px] mt-1 mb-2" style={{ color: 'var(--text-low)' }}>
-                    {leftOut} fund{leftOut === 1 ? '' : 's'} left out of this table (debt, hybrid, index and international funds).
+                    {leftOut} fund{leftOut === 1 ? '' : 's'} left out of this table ({isExisting ? 'debt funds, and hybrid, index and international funds we keep' : 'debt, hybrid, index and international funds'}).
                   </p>
                 )}
               </PdfSection>
