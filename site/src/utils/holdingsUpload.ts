@@ -30,6 +30,8 @@ export interface UploadedRow {
   sure: boolean
   /** Left out of the portfolio by the user. */
   skip?: boolean
+  /** Added by hand on the page (no file): its value and invested amount are typed in. */
+  manual?: boolean
 }
 
 const NAME_RE = /scheme|fund\s*name|^fund$|security|instrument|particulars|description|^name$/i

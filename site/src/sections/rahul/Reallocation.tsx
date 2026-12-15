@@ -76,6 +76,8 @@ export default function Reallocation() {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [fix, setFix] = useState<Record<number, string>>({})
+  /** The "add a fund by hand" search box. */
+  const [addPick, setAddPick] = useState('')
 
   // The files of the last upload, kept for this visit so a picked SIP column can re-read them.
   const lastFiles = useRef<File[]>([])
@@ -100,7 +102,8 @@ export default function Reallocation() {
         return false
       })
       const found = rows.length - mfRows.length
-      update({ file: name, rows: mfRows, info, ...(found ? { sifExisting: [...sifBy.values()], sifFound: found } : { sifFound: 0 }) })
+      // Funds added by hand stay when a file is uploaded.
+      update({ file: name, rows: [...mfRows, ...cur.rows.filter(r => r.manual)], info, ...(found ? { sifExisting: [...sifBy.values()], sifFound: found } : { sifFound: 0 }) })
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
     } finally { setBusy(false) }
@@ -358,8 +361,9 @@ export default function Reallocation() {
         </p>
       </div>
 
-      {cur.rows.length > 0 && (
-        <PdfSection id="existing" page label="Existing holdings (from the upload)" kicker="Where you stand today" title="Existing Holdings">
+      {/* Existing holdings: from the upload, and/or added by hand (no file needed). */}
+      {(
+        <PdfSection id="existing" page label="Existing holdings" kicker="Where you stand today" title="Existing Holdings" empty={!cur.rows.length}>
         <div className="card overflow-hidden mb-4">
           <div className="px-4 pt-3 flex items-center gap-3">
             <span className="font-display font-bold text-sm" style={{ color: EX_COLOUR }}>Existing holdings</span>
@@ -391,7 +395,9 @@ export default function Reallocation() {
                   const f = r.code ? fundByCode.get(r.code) : null
                   return (
                     <tr key={i} className={r.skip ? 'print:hidden' : undefined} style={{ opacity: r.skip ? 0.45 : 1 }}>
-                      <td className="text-[11px] print:hidden" style={{ maxWidth: 260, color: 'var(--text-mid)' }} title={r.raw}><div className="truncate">{r.raw}</div></td>
+                      <td className="text-[11px] print:hidden" style={{ maxWidth: 260, color: 'var(--text-mid)' }} title={r.raw}>
+                        <div className="truncate">{r.manual ? <i>Added by hand</i> : r.raw}</div>
+                      </td>
                       <td style={{ minWidth: 260 }}>
                         {f && fix[i] == null ? (
                           <div className="flex items-center gap-1.5">
@@ -413,8 +419,28 @@ export default function Reallocation() {
                       </td>
                       <td className="text-[11px]" style={{ color: 'var(--text-mid)' }}>{r.folio ?? '—'}</td>
                       <td className="ret-cell text-xs">{r.units == null ? '—' : r.units.toLocaleString('en-IN', { maximumFractionDigits: 3 })}</td>
-                      <td className="ret-cell text-xs">{r.invested == null ? '—' : inr(r.invested)}</td>
-                      <td className="ret-cell text-xs font-semibold">{inr(r.value)}</td>
+                      {r.manual ? (
+                        <>
+                          {/* Typed in for a fund added by hand. */}
+                          <td className="ret-cell text-xs" style={{ width: 120 }}>
+                            <span className="hidden print:inline">{r.invested == null ? '—' : inr(r.invested)}</span>
+                            <input type="number" min={0} step={1000} value={r.invested ?? ''} placeholder="Invested ₹"
+                                   onChange={e => setRow(i, { invested: e.target.value === '' ? null : Math.max(0, +e.target.value) })}
+                                   className="px-2 py-1 rounded text-xs w-full text-right print:hidden" style={inputStyle} />
+                          </td>
+                          <td className="ret-cell text-xs font-semibold" style={{ width: 130 }}>
+                            <span className="hidden print:inline">{inr(r.value)}</span>
+                            <input type="number" min={0} step={1000} value={r.value || ''} placeholder="Current value ₹"
+                                   onChange={e => setRow(i, { value: e.target.value === '' ? 0 : Math.max(0, +e.target.value) })}
+                                   className="px-2 py-1 rounded text-xs w-full text-right font-semibold print:hidden" style={inputStyle} />
+                          </td>
+                        </>
+                      ) : (
+                        <>
+                          <td className="ret-cell text-xs">{r.invested == null ? '—' : inr(r.invested)}</td>
+                          <td className="ret-cell text-xs font-semibold">{inr(r.value)}</td>
+                        </>
+                      )}
                       <td className={`ret-cell text-xs ${retColor(r.invested ? r.value - r.invested : null)}`}>
                         {r.invested ? fmtPct(r.value / r.invested - 1) : '—'}
                       </td>
@@ -426,8 +452,12 @@ export default function Reallocation() {
                                className="px-2 py-1 rounded text-xs w-full text-right print:hidden" style={inputStyle} />
                       </td>
                       <td className="ret-cell text-[11px] print:hidden" style={{ color: 'var(--text-low)' }}>{!r.skip && exTotal ? pct1(r.value / exTotal) : ''}</td>
-                      <td className="print:hidden" style={{ textAlign: 'center' }}>
+                      <td className="print:hidden" style={{ textAlign: 'center', whiteSpace: 'nowrap' }}>
                         <input type="checkbox" checked={!r.skip} onChange={e => setRow(i, { skip: !e.target.checked })} title="Include in the existing portfolio" />
+                        {r.manual && (
+                          <button title="Remove this fund" onClick={() => { if (window.confirm(`Remove ${f?.n ?? r.raw} from the existing holdings?`)) update({ rows: cur.rows.filter((_, j) => j !== i) }) }}
+                                  style={{ background: 'none', border: 'none', color: 'var(--text-low)', cursor: 'pointer', marginLeft: 6 }}>✕</button>
+                        )}
                       </td>
                     </tr>
                   )
@@ -450,6 +480,21 @@ export default function Reallocation() {
                 })()}
               </tbody>
             </table>
+          </div>
+          {/* Add a fund the client holds, by hand — when there is no file, or one is missing from it. */}
+          <div className="px-4 py-3 flex items-center gap-3 flex-wrap print:hidden" style={{ borderTop: '1px solid var(--line)' }}>
+            <span className="text-xs font-semibold" style={{ color: 'var(--text-hi)' }}>+ Add a fund</span>
+            <div style={{ flex: 1, minWidth: 280, maxWidth: 520 }}>
+              <FundPicker funds={funds} value={addPick} onChange={setAddPick}
+                          onPick={p => {
+                            update({ rows: [...cur.rows, { raw: p.n, code: p.c, sure: true, value: 0, invested: null, units: null, folio: null, sip: null, manual: true }] })
+                            setAddPick('')
+                          }}
+                          placeholder="Type any part of the fund's name, then enter its current value and invested amount…" style={inputStyle} />
+            </div>
+            <span className="text-[10px]" style={{ color: 'var(--text-low)' }}>
+              {cur.rows.length ? 'Added funds stay when a file is uploaded.' : 'No file needed — add each fund the client holds.'}
+            </span>
           </div>
         </div>
         </PdfSection>
